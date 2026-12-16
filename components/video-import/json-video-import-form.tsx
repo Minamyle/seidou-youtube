@@ -33,7 +33,7 @@ import {
 import type { ImportValidationResult, ValidationIssue } from "@/lib/video-import/validation"
 import type { VideoPlatform } from "@/lib/video-import/config"
 import { parseHtmlImport, readHtmlFile } from "@/lib/video-import/html"
-import { isProductBatch, PLATFORM_LABELS } from "@/lib/video-import/platforms"
+import { isProductBatch, isYouTubeShortUrl, PLATFORM_LABELS } from "@/lib/video-import/platforms"
 import { ValidationPreview } from "./validation-preview"
 
 interface ImportSuccessResult {
@@ -46,6 +46,7 @@ interface ImportSuccessResult {
     skippedExisting: number
     failed: number
     duplicatesInFile: number
+    movedToShorts?: number
   }
   category: string | null
   channelNames: string[]
@@ -93,6 +94,8 @@ export function JsonVideoImportForm() {
   const [jsonState, setJsonState] = useState<JsonState>(initialJsonState)
   const [imageState, setImageState] = useState<ImageState>(initialImageState)
   const [conflictsAcknowledged, setConflictsAcknowledged] = useState(false)
+  /** "These are YouTube Shorts": import every YouTube video in the file as a Short. */
+  const [youtubeAsShorts, setYoutubeAsShorts] = useState(false)
   const [importState, setImportState] = useState<ImportState>({ phase: "idle" })
   const [dragOver, setDragOver] = useState<{ json: boolean; image: boolean }>({ json: false, image: false })
 
@@ -119,6 +122,8 @@ export function JsonVideoImportForm() {
   // every product already carries its own picture. An image chosen anyway is
   // still checked and uploaded.
   const productBatch = validation !== null && isProductBatch(validation.platforms)
+  const youtubeRecords = validation?.records.filter((record) => record.platform === "youtube") ?? []
+  const shortsLinks = youtubeRecords.filter((record) => isYouTubeShortUrl(record.videoUrl)).length
   const recordNoun = productBatch ? "product" : "video"
   const imageReady = imageState.file === null ? productBatch : imageState.issues.length === 0
   const needsAcknowledgment = validation !== null && (validation.categoryConflict || validation.channelConflict)
@@ -131,6 +136,7 @@ export function JsonVideoImportForm() {
 
     setJsonFile(null)
     setConflictsAcknowledged(false)
+    setYoutubeAsShorts(false)
     setImportState({ phase: "idle" })
     setJsonState({ phase: "reading", fileName: file.name, fileSize: file.size, kind })
 
@@ -241,6 +247,7 @@ export function JsonVideoImportForm() {
     if (imageState.file) formData.append("image", imageState.file)
     formData.append("sourceFilename", sourceFilename)
     formData.append("conflictsAcknowledged", String(conflictsAcknowledged))
+    formData.append("youtubeAsShorts", String(youtubeAsShorts))
 
     try {
       const response = await fetch("/api/video-import", {
@@ -285,6 +292,7 @@ export function JsonVideoImportForm() {
     setJsonState(initialJsonState)
     setImageState(initialImageState)
     setConflictsAcknowledged(false)
+    setYoutubeAsShorts(false)
     setImportState({ phase: "idle" })
     if (jsonInputRef.current) jsonInputRef.current.value = ""
     if (imageInputRef.current) imageInputRef.current.value = ""
@@ -478,6 +486,32 @@ export function JsonVideoImportForm() {
               </Alert>
             )}
           </div>
+
+          {youtubeRecords.length > 0 && (
+            <div className="space-y-2 rounded-xl border border-border p-4">
+              <div className="flex items-start gap-3">
+                <Checkbox
+                  id="youtube-as-shorts"
+                  checked={youtubeAsShorts}
+                  disabled={importing}
+                  onCheckedChange={(checked) => setYoutubeAsShorts(checked === true)}
+                />
+                <div className="space-y-1">
+                  <Label htmlFor="youtube-as-shorts" className="font-medium">
+                    These are YouTube Shorts
+                  </Label>
+                  <p className="text-xs text-muted-foreground">
+                    Imports all {youtubeRecords.length} YouTube video{youtubeRecords.length === 1 ? "" : "s"} in this file
+                    as Shorts, so the Seidou app shows them under Shorts, not with the long videos. Tick it for a
+                    channel&apos;s Shorts page or a Shorts export. Videos already imported as long videos are moved to
+                    Shorts.
+                    {shortsLinks > 0 &&
+                      ` ${shortsLinks} ${shortsLinks === 1 ? "is" : "are"} already Shorts links and will be Shorts either way.`}
+                  </p>
+                </div>
+              </div>
+            </div>
+          )}
 
           <div className="space-y-2">
             <Label id="image-file-label">Batch Image{productBatch && " (optional)"}</Label>
@@ -686,6 +720,13 @@ export function JsonVideoImportForm() {
                       The batch image was saved to Supabase Storage for this import batch.
                     </p>
                   </div>
+                )}
+                {(importState.result.counts.movedToShorts ?? 0) > 0 && (
+                  <p className="text-sm">
+                    {importState.result.counts.movedToShorts} video
+                    {importState.result.counts.movedToShorts === 1 ? " was" : "s were"} already imported as long
+                    videos and moved to Shorts.
+                  </p>
                 )}
                 {importState.result.platforms.length > 0 && (
                   <p className="text-xs text-muted-foreground">

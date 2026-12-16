@@ -16,7 +16,7 @@ import {
   type ValidationIssue,
 } from "@/lib/video-import/validation"
 import type { VideoPlatform } from "@/lib/video-import/config"
-import { isProductBatch } from "@/lib/video-import/platforms"
+import { isProductBatch, youtubeVideoUrl } from "@/lib/video-import/platforms"
 
 export const runtime = "nodejs"
 
@@ -30,6 +30,8 @@ interface ImportSuccessResponse {
     skippedExisting: number
     failed: number
     duplicatesInFile: number
+    /** Videos already imported as long videos whose link was changed to /shorts/. */
+    movedToShorts: number
   }
   category: string | null
   channelNames: string[]
@@ -85,6 +87,9 @@ export async function POST(request: NextRequest) {
   const jsonFile = form.get("jsonFile")
   const imageFile = form.get("image")
   const acknowledged = form.get("conflictsAcknowledged") === "true"
+  // "These are YouTube Shorts" on the import form: store every YouTube video
+  // in the file with a /shorts/ link, so the Seidou app files them as Shorts.
+  const youtubeAsShorts = form.get("youtubeAsShorts") === "true"
   const sourceFilenameField = form.get("sourceFilename")
 
   if (!(jsonFile instanceof File)) {
@@ -218,7 +223,8 @@ export async function POST(request: NextRequest) {
   // import_video_batch stores YouTube/X rows in catalogue_videos and
   // ASOS/Temu/SHEIN rows in catalogue_products (see the 20261123 migration).
   const records = validation.records.map((record) => ({
-    video_url: record.videoUrl,
+    video_url:
+      youtubeAsShorts && record.platform === "youtube" ? youtubeVideoUrl(record.externalId, true) : record.videoUrl,
     platform: record.platform,
     external_id: record.externalId,
     video_title: record.videoTitle,
@@ -247,6 +253,7 @@ export async function POST(request: NextRequest) {
     skippedExisting: Number(rpcData?.skipped_existing ?? 0),
     failed: 0,
     duplicatesInFile: validation.duplicateCount,
+    movedToShorts: Number(rpcData?.moved_to_shorts ?? 0),
   }
 
   let signedUrl: string | null = null

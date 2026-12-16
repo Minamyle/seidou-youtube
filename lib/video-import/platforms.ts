@@ -141,6 +141,18 @@ export function detectVideoPlatform(url: string): DetectedVideo | null {
   return null
 }
 
+/**
+ * The link stored for a YouTube video. Shorts keep a /shorts/ link because
+ * the Seidou app files a video as a Short only when its link says /shorts/.
+ */
+export function youtubeVideoUrl(id: string, isShort: boolean): string {
+  return isShort ? `https://www.youtube.com/shorts/${id}` : `https://www.youtube.com/watch?v=${id}`
+}
+
+export function isYouTubeShortUrl(url: string): boolean {
+  return /youtube\.com\/shorts\//i.test(url)
+}
+
 export const PLATFORM_LABELS: Record<VideoPlatform, string> = {
   youtube: "YouTube",
   x: "X (Twitter)",

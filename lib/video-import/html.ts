@@ -1,6 +1,6 @@
 import { HTML_FILE_MAX_BYTES, type VideoPlatform } from "./config"
 import { decodeHtmlEntities, safeDecode, stripHtml, truncate } from "./html-utils"
-import { detectVideoPlatform, emptyPlatformCounts, PLATFORM_LABELS } from "./platforms"
+import { detectVideoPlatform, emptyPlatformCounts, PLATFORM_LABELS, youtubeVideoUrl } from "./platforms"
 import { detectRetailPage, extractRetailRecords } from "./retail"
 import type { ValidationIssue } from "./validation"
 
@@ -340,18 +340,23 @@ function extractYouTubeRecords(html: string, fileName: string): HtmlVideoRecord[
     const detected = detectVideoPlatform(candidateUrl)
     if (!detected || detected.platform !== "youtube") continue
 
-    const videoUrl = `https://www.youtube.com/watch?v=${detected.externalId}`
-    const existingIndex = indexByUrl.get(videoUrl)
+    // Shorts keep their /shorts/ link: the Seidou app files a video as a
+    // Short only when its link says /shorts/ (seidou social migration 0005).
+    const isShort = /\/shorts\//i.test(candidateUrl)
+    const videoUrl = youtubeVideoUrl(detected.externalId, isShort)
+    const existingIndex = indexByUrl.get(detected.externalId)
 
     if (existingIndex !== undefined) {
       const existing = records[existingIndex]
       if (isBetterTitle(title, String(existing.videoTitle ?? ""))) {
         existing.videoTitle = truncate(title)
       }
+      // The same video linked once as a Short and once as watch?v=: it is a Short.
+      if (isShort) existing.videoUrl = videoUrl
       continue
     }
 
-    indexByUrl.set(videoUrl, records.length)
+    indexByUrl.set(detected.externalId, records.length)
     records.push({
       category,
       channelName,

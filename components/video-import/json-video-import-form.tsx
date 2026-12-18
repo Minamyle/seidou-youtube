@@ -19,6 +19,7 @@ import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Checkbox } from "@/components/ui/checkbox"
+import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { useToast } from "@/hooks/use-toast"
@@ -33,7 +34,7 @@ import {
 import type { ImportValidationResult, ValidationIssue } from "@/lib/video-import/validation"
 import type { VideoPlatform } from "@/lib/video-import/config"
 import { parseHtmlImport, readHtmlFile } from "@/lib/video-import/html"
-import { isProductBatch, PLATFORM_LABELS } from "@/lib/video-import/platforms"
+import { isProductBatch, isYouTubeShortUrl, PLATFORM_LABELS } from "@/lib/video-import/platforms"
 import { ValidationPreview } from "./validation-preview"
 
 interface ImportSuccessResult {
@@ -46,6 +47,7 @@ interface ImportSuccessResult {
     skippedExisting: number
     failed: number
     duplicatesInFile: number
+    movedToShorts?: number
   }
   category: string | null
   channelNames: string[]
@@ -93,6 +95,8 @@ export function JsonVideoImportForm() {
   const [jsonState, setJsonState] = useState<JsonState>(initialJsonState)
   const [imageState, setImageState] = useState<ImageState>(initialImageState)
   const [conflictsAcknowledged, setConflictsAcknowledged] = useState(false)
+  /** "These are YouTube Shorts": import every YouTube video in the file as a Short. */
+  const [youtubeAsShorts, setYoutubeAsShorts] = useState(false)
   const [importState, setImportState] = useState<ImportState>({ phase: "idle" })
   const [dragOver, setDragOver] = useState<{ json: boolean; image: boolean }>({ json: false, image: false })
 
@@ -119,6 +123,8 @@ export function JsonVideoImportForm() {
   // every product already carries its own picture. An image chosen anyway is
   // still checked and uploaded.
   const productBatch = validation !== null && isProductBatch(validation.platforms)
+  const youtubeRecords = validation?.records.filter((record) => record.platform === "youtube") ?? []
+  const shortsLinks = youtubeRecords.filter((record) => isYouTubeShortUrl(record.videoUrl)).length
   const recordNoun = productBatch ? "product" : "video"
   const imageReady = imageState.file === null ? productBatch : imageState.issues.length === 0
   const needsAcknowledgment = validation !== null && (validation.categoryConflict || validation.channelConflict)
@@ -241,6 +247,7 @@ export function JsonVideoImportForm() {
     if (imageState.file) formData.append("image", imageState.file)
     formData.append("sourceFilename", sourceFilename)
     formData.append("conflictsAcknowledged", String(conflictsAcknowledged))
+    formData.append("youtubeAsShorts", String(youtubeAsShorts))
 
     try {
       const response = await fetch("/api/video-import", {
@@ -284,6 +291,7 @@ export function JsonVideoImportForm() {
     setJsonFile(null)
     setJsonState(initialJsonState)
     setImageState(initialImageState)
+    // The Long videos / Shorts choice is kept, for importing several files of the same kind.
     setConflictsAcknowledged(false)
     setImportState({ phase: "idle" })
     if (jsonInputRef.current) jsonInputRef.current.value = ""
@@ -319,6 +327,47 @@ export function JsonVideoImportForm() {
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-8">
+          {/* Long videos vs Shorts: the Seidou app files a YouTube video as a
+              Short only when its link is /shorts/<id>, so choosing Shorts
+              stores every YouTube video in the file with that link. */}
+          <div className="space-y-3">
+            <Label id="video-type-label">What are you importing?</Label>
+            <RadioGroup
+              aria-labelledby="video-type-label"
+              value={youtubeAsShorts ? "shorts" : "long"}
+              onValueChange={(value) => setYoutubeAsShorts(value === "shorts")}
+              disabled={importing}
+              className="grid gap-3 sm:grid-cols-2"
+            >
+              <Label
+                htmlFor="video-type-long"
+                className={`flex cursor-pointer items-start gap-3 rounded-xl border p-4 font-normal ${!youtubeAsShorts ? "border-primary bg-primary/5" : "border-border"}`}
+              >
+                <RadioGroupItem id="video-type-long" value="long" className="mt-0.5" />
+                <span className="space-y-1">
+                  <span className="block font-medium">Long videos</span>
+                  <span className="block text-xs text-muted-foreground">
+                    Regular YouTube videos, X posts and shop products. YouTube Shorts links in the file still go to
+                    Shorts.
+                  </span>
+                </span>
+              </Label>
+              <Label
+                htmlFor="video-type-shorts"
+                className={`flex cursor-pointer items-start gap-3 rounded-xl border p-4 font-normal ${youtubeAsShorts ? "border-primary bg-primary/5" : "border-border"}`}
+              >
+                <RadioGroupItem id="video-type-shorts" value="shorts" className="mt-0.5" />
+                <span className="space-y-1">
+                  <span className="block font-medium">YouTube Shorts</span>
+                  <span className="block text-xs text-muted-foreground">
+                    Every YouTube video in the file goes to Shorts in the Seidou app, not with the long videos.
+                    Shorts already imported as long videos are moved.
+                  </span>
+                </span>
+              </Label>
+            </RadioGroup>
+          </div>
+
           <div className="grid gap-6 sm:grid-cols-2">
             <div className="space-y-2">
               <Label htmlFor="import-category">Category</Label>
@@ -469,7 +518,7 @@ export function JsonVideoImportForm() {
                 <AlertDescription className="space-y-3">
                   <p>
                     Files from the Product Collector are imported on the Product Import page, in the
-                    &quot;Import a JSON file&quot; tab.
+                    &quot;Import a saved page or file&quot; tab.
                   </p>
                   <Button asChild size="sm">
                     <Link href="/products">Go to Product Import</Link>
@@ -478,6 +527,20 @@ export function JsonVideoImportForm() {
               </Alert>
             )}
           </div>
+
+          {youtubeAsShorts && youtubeRecords.length > 0 && (
+            <p className="flex items-center gap-2 text-sm text-muted-foreground">
+              <Badge variant="secondary">YouTube Shorts</Badge>
+              All {youtubeRecords.length} YouTube video{youtubeRecords.length === 1 ? "" : "s"} in this file will go to
+              Shorts.
+            </p>
+          )}
+          {!youtubeAsShorts && shortsLinks > 0 && (
+            <p className="text-sm text-muted-foreground">
+              {shortsLinks} video{shortsLinks === 1 ? " in this file is a" : "s in this file are"} YouTube Shorts link
+              {shortsLinks === 1 ? "" : "s"} and will go to Shorts; the rest go to long videos.
+            </p>
+          )}
 
           <div className="space-y-2">
             <Label id="image-file-label">Batch Image{productBatch && " (optional)"}</Label>
@@ -686,6 +749,13 @@ export function JsonVideoImportForm() {
                       The batch image was saved to Supabase Storage for this import batch.
                     </p>
                   </div>
+                )}
+                {(importState.result.counts.movedToShorts ?? 0) > 0 && (
+                  <p className="text-sm">
+                    {importState.result.counts.movedToShorts} video
+                    {importState.result.counts.movedToShorts === 1 ? " was" : "s were"} already imported as long
+                    videos and moved to Shorts.
+                  </p>
                 )}
                 {importState.result.platforms.length > 0 && (
                   <p className="text-xs text-muted-foreground">

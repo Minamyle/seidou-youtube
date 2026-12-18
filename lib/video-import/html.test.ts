@@ -276,9 +276,22 @@ describe("parseHtmlImport for YouTube", () => {
     expect(result.youtubeCount).toBe(3)
     expect(result.records.map((record) => record.videoUrl)).toEqual([
       "https://www.youtube.com/watch?v=aaaaaaaaaaa",
-      "https://www.youtube.com/watch?v=bbbbbbbbbbb",
+      // Shorts keep their /shorts/ link so the Seidou app files them as Shorts
+      "https://www.youtube.com/shorts/bbbbbbbbbbb",
       "https://www.youtube.com/watch?v=ccccccccccc",
     ])
+  })
+
+  it("treats a video linked both as watch?v= and /shorts/ as a Short", () => {
+    const html = [
+      `<a href="https://www.youtube.com/watch?v=bbbbbbbbbbb">Thumbnail</a>`,
+      `<a href="https://www.youtube.com/shorts/bbbbbbbbbbb">Burna Boy - Short clip</a>`,
+    ].join("")
+
+    const result = parseHtmlImport(html, "Music, Burna Boy.html")
+
+    expect(result.records).toHaveLength(1)
+    expect(result.records[0].videoUrl).toBe("https://www.youtube.com/shorts/bbbbbbbbbbb")
   })
 
   it("ignores links that are not YouTube videos", () => {

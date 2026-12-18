@@ -19,6 +19,7 @@ import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Checkbox } from "@/components/ui/checkbox"
+import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { useToast } from "@/hooks/use-toast"
@@ -136,7 +137,6 @@ export function JsonVideoImportForm() {
 
     setJsonFile(null)
     setConflictsAcknowledged(false)
-    setYoutubeAsShorts(false)
     setImportState({ phase: "idle" })
     setJsonState({ phase: "reading", fileName: file.name, fileSize: file.size, kind })
 
@@ -291,8 +291,8 @@ export function JsonVideoImportForm() {
     setJsonFile(null)
     setJsonState(initialJsonState)
     setImageState(initialImageState)
+    // The Long videos / Shorts choice is kept, for importing several files of the same kind.
     setConflictsAcknowledged(false)
-    setYoutubeAsShorts(false)
     setImportState({ phase: "idle" })
     if (jsonInputRef.current) jsonInputRef.current.value = ""
     if (imageInputRef.current) imageInputRef.current.value = ""
@@ -327,6 +327,47 @@ export function JsonVideoImportForm() {
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-8">
+          {/* Long videos vs Shorts: the Seidou app files a YouTube video as a
+              Short only when its link is /shorts/<id>, so choosing Shorts
+              stores every YouTube video in the file with that link. */}
+          <div className="space-y-3">
+            <Label id="video-type-label">What are you importing?</Label>
+            <RadioGroup
+              aria-labelledby="video-type-label"
+              value={youtubeAsShorts ? "shorts" : "long"}
+              onValueChange={(value) => setYoutubeAsShorts(value === "shorts")}
+              disabled={importing}
+              className="grid gap-3 sm:grid-cols-2"
+            >
+              <Label
+                htmlFor="video-type-long"
+                className={`flex cursor-pointer items-start gap-3 rounded-xl border p-4 font-normal ${!youtubeAsShorts ? "border-primary bg-primary/5" : "border-border"}`}
+              >
+                <RadioGroupItem id="video-type-long" value="long" className="mt-0.5" />
+                <span className="space-y-1">
+                  <span className="block font-medium">Long videos</span>
+                  <span className="block text-xs text-muted-foreground">
+                    Regular YouTube videos, X posts and shop products. YouTube Shorts links in the file still go to
+                    Shorts.
+                  </span>
+                </span>
+              </Label>
+              <Label
+                htmlFor="video-type-shorts"
+                className={`flex cursor-pointer items-start gap-3 rounded-xl border p-4 font-normal ${youtubeAsShorts ? "border-primary bg-primary/5" : "border-border"}`}
+              >
+                <RadioGroupItem id="video-type-shorts" value="shorts" className="mt-0.5" />
+                <span className="space-y-1">
+                  <span className="block font-medium">YouTube Shorts</span>
+                  <span className="block text-xs text-muted-foreground">
+                    Every YouTube video in the file goes to Shorts in the Seidou app, not with the long videos.
+                    Shorts already imported as long videos are moved.
+                  </span>
+                </span>
+              </Label>
+            </RadioGroup>
+          </div>
+
           <div className="grid gap-6 sm:grid-cols-2">
             <div className="space-y-2">
               <Label htmlFor="import-category">Category</Label>
@@ -487,30 +528,18 @@ export function JsonVideoImportForm() {
             )}
           </div>
 
-          {youtubeRecords.length > 0 && (
-            <div className="space-y-2 rounded-xl border border-border p-4">
-              <div className="flex items-start gap-3">
-                <Checkbox
-                  id="youtube-as-shorts"
-                  checked={youtubeAsShorts}
-                  disabled={importing}
-                  onCheckedChange={(checked) => setYoutubeAsShorts(checked === true)}
-                />
-                <div className="space-y-1">
-                  <Label htmlFor="youtube-as-shorts" className="font-medium">
-                    These are YouTube Shorts
-                  </Label>
-                  <p className="text-xs text-muted-foreground">
-                    Imports all {youtubeRecords.length} YouTube video{youtubeRecords.length === 1 ? "" : "s"} in this file
-                    as Shorts, so the Seidou app shows them under Shorts, not with the long videos. Tick it for a
-                    channel&apos;s Shorts page or a Shorts export. Videos already imported as long videos are moved to
-                    Shorts.
-                    {shortsLinks > 0 &&
-                      ` ${shortsLinks} ${shortsLinks === 1 ? "is" : "are"} already Shorts links and will be Shorts either way.`}
-                  </p>
-                </div>
-              </div>
-            </div>
+          {youtubeAsShorts && youtubeRecords.length > 0 && (
+            <p className="flex items-center gap-2 text-sm text-muted-foreground">
+              <Badge variant="secondary">YouTube Shorts</Badge>
+              All {youtubeRecords.length} YouTube video{youtubeRecords.length === 1 ? "" : "s"} in this file will go to
+              Shorts.
+            </p>
+          )}
+          {!youtubeAsShorts && shortsLinks > 0 && (
+            <p className="text-sm text-muted-foreground">
+              {shortsLinks} video{shortsLinks === 1 ? " in this file is a" : "s in this file are"} YouTube Shorts link
+              {shortsLinks === 1 ? "" : "s"} and will go to Shorts; the rest go to long videos.
+            </p>
           )}
 
           <div className="space-y-2">

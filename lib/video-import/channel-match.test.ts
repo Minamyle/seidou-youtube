@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 import { isSameChannel, mergeSameChannelNames, normalizeChannelName } from "./channel-match"
-import { parseFileName } from "./html"
+import { parseFileName, parseHtmlImport, youtubeChannelPageName } from "./html"
 
 describe("parseFileName for saved YouTube pages", () => {
   it.each([
@@ -64,5 +64,30 @@ describe("mergeSameChannelNames", () => {
     const map = mergeSameChannelNames(["Davido", "Burna Boy", "DavidoVEVO"])
     expect(map.get("DavidoVEVO")).toBe("Davido")
     expect(map.get("Burna Boy")).toBe("Burna Boy")
+  })
+})
+
+describe("youtubeChannelPageName", () => {
+  const channelPage = (title: string, url = "https://www.youtube.com/channel/UCvrQdOvBRW-ycBQ32o1BCQw") =>
+    `<html><head><title>(4743) ${title} - YouTube</title><link rel="canonical" href="${url}"><meta property="og:title" content="${title}"></head><body>` +
+    `<a href="https://www.youtube.com/watch?v=aaaaaaaaaaa">Song</a></body></html>`
+
+  it("reads the saved channel's YouTube name from the page", () => {
+    expect(youtubeChannelPageName(channelPage("Fireboy DML"))).toBe("Fireboy DML")
+    expect(youtubeChannelPageName(channelPage("Mr Eazi", "https://www.youtube.com/@mreazi"))).toBe("Mr Eazi")
+  })
+
+  it("ignores pages that are not a channel page", () => {
+    expect(youtubeChannelPageName(channelPage("black dress", "https://www.youtube.com/results?search_query=x"))).toBeNull()
+  })
+
+  it("uses the page's channel name over a lowercase file name", () => {
+    const result = parseHtmlImport(channelPage("Fireboy DML"), "Music , fireboydml- YouTube.html")
+    expect(result.records[0]).toMatchObject({ category: "Music", channelName: "Fireboy DML", actualChannelName: "Fireboy DML" })
+  })
+
+  it("falls back to the file name when the page doesn't say", () => {
+    const html = `<a href="https://www.youtube.com/watch?v=aaaaaaaaaaa">Song</a>`
+    expect(parseHtmlImport(html, "Music , Falz - YouTube.html").records[0].channelName).toBe("Falz")
   })
 })

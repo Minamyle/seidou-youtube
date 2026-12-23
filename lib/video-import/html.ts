@@ -303,8 +303,33 @@ function extractXRecords(
   return records
 }
 
+/**
+ * The name of the YouTube channel a saved channel page belongs to, as YouTube
+ * shows it ("Fireboy DML"), read from the page's og:title. Only for channel
+ * pages (canonical or og:url is youtube.com/channel/..., /@..., /c/... or
+ * /user/...); null for search results and other pages.
+ */
+export function youtubeChannelPageName(html: string): string | null {
+  const metaContent = (key: string): string | null => {
+    const tag =
+      new RegExp(`<meta\\b[^>]*(?:property|name)="${key}"[^>]*>`, "i").exec(html)?.[0] ?? null
+    const content = tag ? /content="([^"]*)"/i.exec(tag)?.[1] : null
+    return content ? decodeHtmlEntities(content).trim() : null
+  }
+  const canonical = /<link\b[^>]*rel="canonical"[^>]*href="([^"]+)"/i.exec(html)?.[1] ?? metaContent("og:url") ?? ""
+  if (!/youtube\.com\/(?:channel\/|@|c\/|user\/)/i.test(canonical)) return null
+
+  const title = metaContent("og:title")
+  return title && title.length <= 100 ? title : null
+}
+
 function extractYouTubeRecords(html: string, fileName: string): HtmlVideoRecord[] {
-  const { category, channelName } = parseFileName(fileName)
+  const fromFile = parseFileName(fileName)
+  const category = fromFile.category
+  // The channel whose page was saved, by its YouTube name ("Fireboy DML"), so
+  // a file named "fireboydml- YouTube.html" doesn't create a "fireboydml"
+  // channel next to it. The file name is only used when the page doesn't say.
+  const channelName = youtubeChannelPageName(html) ?? fromFile.channelName
   const records: HtmlVideoRecord[] = []
   const indexByUrl = new Map<string, number>()
 

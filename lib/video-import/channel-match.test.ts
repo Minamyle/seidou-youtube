@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { isSameChannel, normalizeChannelName } from "./channel-match"
+import { isSameChannel, mergeSameChannelNames, normalizeChannelName } from "./channel-match"
 import { parseFileName } from "./html"
 
 describe("parseFileName for saved YouTube pages", () => {
@@ -43,5 +43,26 @@ describe("isSameChannel", () => {
   it("never removes the whole name", () => {
     expect(normalizeChannelName("VEVO")).toBe("vevo")
     expect(normalizeChannelName("TV")).toBe("tv")
+  })
+})
+
+describe("mergeSameChannelNames", () => {
+  it("merges an artist's channels into the plainest name", () => {
+    const map = mergeSameChannelNames(["FireboyDMLVEVO", "Fireboy DML", "Fireboy DML - YouTube", "FireboyDMLVEVO"])
+    expect(map.get("FireboyDMLVEVO")).toBe("Fireboy DML")
+    expect(map.get("Fireboy DML - YouTube")).toBe("Fireboy DML")
+    expect(map.get("Fireboy DML")).toBe("Fireboy DML")
+  })
+
+  it("uses the clean name even when only the VEVO and YouTube-titled names appear", () => {
+    const map = mergeSameChannelNames(["FalzVEVO", "Falz - YouTube"])
+    expect(map.get("FalzVEVO")).toBe("Falz")
+    expect(map.get("Falz - YouTube")).toBe("Falz")
+  })
+
+  it("keeps different artists apart", () => {
+    const map = mergeSameChannelNames(["Davido", "Burna Boy", "DavidoVEVO"])
+    expect(map.get("DavidoVEVO")).toBe("Davido")
+    expect(map.get("Burna Boy")).toBe("Burna Boy")
   })
 })

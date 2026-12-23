@@ -208,14 +208,31 @@ describe("validateVideoRecords", () => {
     expect(result.issues.some((issue) => issue.severity === "warning" && issue.message.includes("Inconsistent categories"))).toBe(true)
   })
 
-  it("flags multiple channel names", () => {
+  it("merges channel names that are the same artist (DavidoVEVO -> Davido)", () => {
     const result = validateVideoRecords([
       makeRecord(),
       makeRecord({ channelName: "Davido", actualChannelName: "Davido", videoUrl: "https://www.youtube.com/watch?v=qIxYymMYvTk" }),
+      makeRecord({ channelName: "Davido - YouTube", actualChannelName: "Davido - YouTube", videoUrl: "https://www.youtube.com/watch?v=aaaaaaaaaaa" }),
     ])
     expect(result.ok).toBe(true)
+    expect(result.channelConflict).toBe(false)
+    expect(result.channelNames).toEqual(["Davido"])
+    expect(result.records.map((record) => [record.channelName, record.actualChannelName])).toEqual([
+      ["Davido", "Davido"],
+      ["Davido", "Davido"],
+      ["Davido", "Davido"],
+    ])
+    expect(result.issues.some((issue) => issue.message.includes('"DavidoVEVO" → "Davido"'))).toBe(true)
+  })
+
+  it("still flags different artists as multiple channels", () => {
+    const result = validateVideoRecords([
+      makeRecord(),
+      makeRecord({ channelName: "Burna Boy", actualChannelName: "Burna Boy", videoUrl: "https://www.youtube.com/watch?v=qIxYymMYvTk" }),
+    ])
     expect(result.channelConflict).toBe(true)
-    expect(result.channelNames).toEqual(["DavidoVEVO", "Davido"])
+    // No plain "Davido" in this file to merge into, so the name is kept as it is
+    expect(result.channelNames).toEqual(["DavidoVEVO", "Burna Boy"])
   })
 
   it("detects exact duplicate records and keeps the first", () => {

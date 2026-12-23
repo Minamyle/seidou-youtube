@@ -45,22 +45,29 @@ export function HtmlUpload({ onUpload }: HtmlUploadProps) {
         return { video: toVideoData(record), unrelated: false, fallback: true }
       }
 
-      const actualChannelName = String(data.author)
+      const youtubeChannelName = String(data.author)
       const expectedChannelName = record.channelName.trim()
       const hasExpectedChannel =
         expectedChannelName.length > 0 && expectedChannelName.toLowerCase() !== "unknown channel"
       // "FalzVEVO" is the same artist as "Falz": see lib/video-import/channel-match.ts
-      const matches = isSameChannel(expectedChannelName, actualChannelName)
+      const matches = isSameChannel(expectedChannelName, youtubeChannelName)
+      const unrelated = hasExpectedChannel && !matches
+
+      // The channel is the one whose page was saved ("Fireboy DML"), not the
+      // channel YouTube lists each video under ("FireboyDMLVEVO"): otherwise one
+      // artist's videos are split across several channels in Seidou Social.
+      // A video from a different artist keeps its own channel, and is flagged.
+      const channelName = hasExpectedChannel && !unrelated ? expectedChannelName : youtubeChannelName
 
       return {
         video: {
           ...toVideoData(record),
-          channelName: actualChannelName,
+          channelName,
           videoTitle: String(data.title),
-          actualChannelName,
-          isUnrelatedChannel: hasExpectedChannel && !matches,
+          actualChannelName: channelName,
+          isUnrelatedChannel: unrelated,
         },
-        unrelated: hasExpectedChannel && !matches,
+        unrelated,
         fallback: false,
       }
     } catch {

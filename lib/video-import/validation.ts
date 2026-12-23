@@ -16,6 +16,7 @@ import {
   PLATFORM_LABELS,
   SUPPORTED_PLATFORM_LIST,
 } from "./platforms"
+import { mergeSameChannelNames } from "./channel-match"
 
 export interface ValidationIssue {
   severity: "error" | "warning"
@@ -370,6 +371,32 @@ export function validateVideoRecords(parsed: unknown): ImportValidationResult {
       },
     })
   })
+
+  // One artist, one channel: "Fireboy DML", "FireboyDMLVEVO" and "Fireboy DML -
+  // YouTube" in the same file become "Fireboy DML", for both the channel name
+  // and the actual channel name (Seidou Social builds the channel from these).
+  const channelMap = mergeSameChannelNames(
+    records.flatMap(({ record }) => [record.channelName, record.actualChannelName ?? record.channelName]),
+  )
+  const merged = new Map<string, string>()
+  for (const { record } of records) {
+    const channelName = channelMap.get(record.channelName) ?? record.channelName
+    if (channelName !== record.channelName) merged.set(record.channelName, channelName)
+    record.channelName = channelName
+    if (record.actualChannelName) {
+      const actual = channelMap.get(record.actualChannelName) ?? record.actualChannelName
+      if (actual !== record.actualChannelName) merged.set(record.actualChannelName, actual)
+      record.actualChannelName = actual
+    }
+  }
+  if (merged.size > 0) {
+    issues.push({
+      severity: "warning",
+      message: `Channel names for the same artist were merged into one: ${[...merged]
+        .map(([from, to]) => `"${from}" → "${to}"`)
+        .join(", ")}.`,
+    })
+  }
 
   if (unrecognized.size > 0) {
     issues.push({

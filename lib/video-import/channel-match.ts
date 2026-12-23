@@ -37,6 +37,56 @@ export function normalizeChannelName(name: string): string {
   return value
 }
 
+/** "Fireboy DML - YouTube" or "Fireboy DML (YouTube)" -> "Fireboy DML" (saved-page titles). */
+export function cleanChannelLabel(name: string): string {
+  return name
+    .replace(/\s*[-–—|_]\s*youtube\s*$/i, "")
+    .replace(/\s*\(youtube\)\s*$/i, "")
+    .trim()
+}
+
+/**
+ * Merges channel names that are the same artist ("Fireboy DML",
+ * "FireboyDMLVEVO", "Fireboy DML - YouTube") into one, so an artist's videos
+ * land in one Seidou Social channel. Returns a map from each original name to
+ * the name to use. The kept name is the plainest one: no VEVO/Official/...
+ * ending, written with spaces, then the most common.
+ */
+export function mergeSameChannelNames(names: string[]): Map<string, string> {
+  const counts = new Map<string, number>()
+  for (const name of names) {
+    const label = cleanChannelLabel(name)
+    if (label) counts.set(label, (counts.get(label) ?? 0) + 1)
+  }
+
+  const groups = new Map<string, string[]>()
+  for (const label of counts.keys()) {
+    const key = normalizeChannelName(label)
+    groups.set(key, [...(groups.get(key) ?? []), label])
+  }
+
+  const plainest = new Map<string, string>()
+  for (const [key, labels] of groups) {
+    const score = (label: string) => [
+      label.toLowerCase().replace(/[^a-z0-9]/g, "") === key ? 0 : 1, // no VEVO/Official ending
+      /\s/.test(label) ? 0 : 1, // "Fireboy DML" over "FireboyDML"
+      -(counts.get(label) ?? 0),
+    ]
+    const best = [...labels].sort((a, b) => {
+      const [x, y] = [score(a), score(b)]
+      return x[0] - y[0] || x[1] - y[1] || x[2] - y[2] || a.localeCompare(b)
+    })[0]
+    plainest.set(key, best)
+  }
+
+  const result = new Map<string, string>()
+  for (const name of names) {
+    const label = cleanChannelLabel(name)
+    result.set(name, label ? plainest.get(normalizeChannelName(label)) ?? label : name)
+  }
+  return result
+}
+
 /**
  * True when `actual` (the video's channel) is the same artist as `expected`
  * (the channel the page was saved for). An empty or "Unknown Channel"

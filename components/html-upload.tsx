@@ -8,6 +8,7 @@ import type { VideoData } from "@/lib/types"
 import { useToast } from "@/hooks/use-toast"
 import { extractYouTubeId } from "@/lib/utils"
 import { SUPPORTED_PLATFORMS } from "@/lib/video-import/config"
+import { isSameChannel } from "@/lib/video-import/channel-match"
 import { parseHtmlImport, readHtmlFile, type HtmlVideoRecord } from "@/lib/video-import/html"
 import { isRetailPlatform, PLATFORM_LABELS } from "@/lib/video-import/platforms"
 
@@ -45,15 +46,11 @@ export function HtmlUpload({ onUpload }: HtmlUploadProps) {
       }
 
       const actualChannelName = String(data.author)
-      const normalizedActual = actualChannelName.toLowerCase().trim()
       const expectedChannelName = record.channelName.trim()
       const hasExpectedChannel =
         expectedChannelName.length > 0 && expectedChannelName.toLowerCase() !== "unknown channel"
-      const normalizedExpected = expectedChannelName.toLowerCase()
-      const matches =
-        !hasExpectedChannel ||
-        normalizedActual.includes(normalizedExpected) ||
-        normalizedExpected.includes(normalizedActual)
+      // "FalzVEVO" is the same artist as "Falz": see lib/video-import/channel-match.ts
+      const matches = isSameChannel(expectedChannelName, actualChannelName)
 
       return {
         video: {

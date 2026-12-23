@@ -506,9 +506,11 @@ function extractDivByTestId(html: string, testId: string): string | null {
 function cleanChannelName(value: string): string {
   let channel = value.trim()
 
-  channel = channel.replace(/\s*[_|/-]\s*(?:x|twitter|asos|temu|shein)\s*$/i, "")
-  channel = channel.replace(/\s*\((?:x|twitter|asos|temu|shein)\)\s*$/i, "")
-  channel = channel.replace(/\s*[-–—]\s*(?:x|twitter|asos|temu|shein)\s*$/i, "")
+  // Browsers name a saved page after its title, e.g. "Falz - YouTube", so the
+  // site name is removed: the channel is "Falz", not "Falz - YouTube".
+  channel = channel.replace(/\s*[_|/-]\s*(?:x|twitter|youtube|asos|temu|shein)\s*$/i, "")
+  channel = channel.replace(/\s*\((?:x|twitter|youtube|asos|temu|shein)\)\s*$/i, "")
+  channel = channel.replace(/\s*[-–—]\s*(?:x|twitter|youtube|asos|temu|shein)\s*$/i, "")
 
   if (/^\(.*\)$/.test(channel)) {
     channel = channel.slice(1, -1)

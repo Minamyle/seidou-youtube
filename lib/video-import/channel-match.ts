@@ -51,7 +51,15 @@ export function cleanChannelLabel(name: string): string {
  * land in one Seidou Social channel. Returns a map from each original name to
  * the name to use. The kept name is the plainest one: no VEVO/Official/...
  * ending, written with spaces, then the most common.
+ *
+ * Vevo channels often use the artist's longer or legal name ("TeknoMilesVEVO"
+ * for Tekno, "WizkidAyoVEVO" for Wizkid), so names are also merged when one
+ * contains the other ("tekno" in "teknomiles"), like isSameChannel. The
+ * shorter one must be at least MIN_CONTAINED_LENGTH characters, so a very
+ * short name does not swallow unrelated ones.
  */
+const MIN_CONTAINED_LENGTH = 4
+
 export function mergeSameChannelNames(names: string[]): Map<string, string> {
   const counts = new Map<string, number>()
   for (const name of names) {
@@ -59,30 +67,56 @@ export function mergeSameChannelNames(names: string[]): Map<string, string> {
     if (label) counts.set(label, (counts.get(label) ?? 0) + 1)
   }
 
+  // Group labels by key, then join keys where one contains the other.
+  const keyOf = new Map<string, string>()
+  for (const label of counts.keys()) keyOf.set(label, normalizeChannelName(label))
+
+  const parent = new Map<string, string>()
+  const find = (key: string): string => {
+    let root = key
+    while (parent.get(root) && parent.get(root) !== root) root = parent.get(root)!
+    return root
+  }
+  const keys = [...new Set(keyOf.values())]
+  for (const key of keys) parent.set(key, key)
+  for (const a of keys) {
+    for (const b of keys) {
+      if (a === b) continue
+      const [shorter, longer] = a.length <= b.length ? [a, b] : [b, a]
+      if (shorter.length >= MIN_CONTAINED_LENGTH && longer.includes(shorter)) {
+        parent.set(find(longer), find(shorter))
+      }
+    }
+  }
+
   const groups = new Map<string, string[]>()
-  for (const label of counts.keys()) {
-    const key = normalizeChannelName(label)
-    groups.set(key, [...(groups.get(key) ?? []), label])
+  for (const [label, key] of keyOf) {
+    const root = find(key)
+    groups.set(root, [...(groups.get(root) ?? []), label])
   }
 
   const plainest = new Map<string, string>()
-  for (const [key, labels] of groups) {
+  for (const [root, labels] of groups) {
     const score = (label: string) => [
-      label.toLowerCase().replace(/[^a-z0-9]/g, "") === key ? 0 : 1, // no VEVO/Official ending
+      // no VEVO/Official ending: the label written out is its own key
+      label.toLowerCase().replace(/[^a-z0-9]/g, "") === keyOf.get(label) ? 0 : 1,
+      // the shortest artist name: "Tekno" over "Tekno Miles"
+      keyOf.get(label)!.length,
       /\s/.test(label) ? 0 : 1, // "Fireboy DML" over "FireboyDML"
       -(counts.get(label) ?? 0),
     ]
     const best = [...labels].sort((a, b) => {
       const [x, y] = [score(a), score(b)]
-      return x[0] - y[0] || x[1] - y[1] || x[2] - y[2] || a.localeCompare(b)
+      return x[0] - y[0] || x[1] - y[1] || x[2] - y[2] || x[3] - y[3] || a.localeCompare(b)
     })[0]
-    plainest.set(key, best)
+    plainest.set(root, best)
   }
 
   const result = new Map<string, string>()
   for (const name of names) {
     const label = cleanChannelLabel(name)
-    result.set(name, label ? plainest.get(normalizeChannelName(label)) ?? label : name)
+    const key = label ? keyOf.get(label) : undefined
+    result.set(name, key ? plainest.get(find(key)) ?? label : name)
   }
   return result
 }

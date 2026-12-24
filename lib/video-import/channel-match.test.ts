@@ -65,6 +65,24 @@ describe("mergeSameChannelNames", () => {
     expect(map.get("DavidoVEVO")).toBe("Davido")
     expect(map.get("Burna Boy")).toBe("Burna Boy")
   })
+
+  it("merges a Vevo channel named after the artist's longer name (TeknoMilesVEVO -> Tekno)", () => {
+    const map = mergeSameChannelNames(["Tekno", "TeknoMilesVEVO", "TeknoMilesVEVO"])
+    expect(map.get("TeknoMilesVEVO")).toBe("Tekno")
+    expect(map.get("Tekno")).toBe("Tekno")
+  })
+
+  it("merges WizkidAyoVEVO into Wizkid, and keeps Burna Boy apart", () => {
+    const map = mergeSameChannelNames(["Wizkid", "WizkidAyoVEVO", "Burna Boy"])
+    expect(map.get("WizkidAyoVEVO")).toBe("Wizkid")
+    expect(map.get("Burna Boy")).toBe("Burna Boy")
+  })
+
+  it("does not let a very short name swallow longer ones", () => {
+    const map = mergeSameChannelNames(["Ayo", "Ayo Jay"])
+    expect(map.get("Ayo")).toBe("Ayo")
+    expect(map.get("Ayo Jay")).toBe("Ayo Jay")
+  })
 })
 
 describe("youtubeChannelPageName", () => {
